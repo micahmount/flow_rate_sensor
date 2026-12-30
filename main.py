@@ -25,7 +25,7 @@ except ImportError as exc:
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 
-VERSION                = "1.3.4"  # Keep in sync with git tag v<VERSION> (see README)
+VERSION                = "1.3.5"  # Keep in sync with git tag v<VERSION> (see README)
 FLOW_PIN               = 4
 KEG_VOLUME_LITERS      = 18.93     # 5 US gallon corny keg
 PUBLISH_INTERVAL       = 30        # seconds between publishes
@@ -275,8 +275,9 @@ def publish_cycle(state_ref, callback, discovery_done, flow_rate, monitor):
         log(f"Published — flow: {flow_rate} L/min | "
             f"remaining: {keg_remaining}L ({keg_percent}%)")
         mqtt_module.listen(client, COMMAND_LISTEN_SECONDS, monitor.tick)
-        client.publish(MQTT_CONFIG["topic_wake"], b"", retain=True)
-        client.publish(MQTT_CONFIG["topic_reset"], b"", retain=True)
+        # Reset goes last: reading stops at its echo, so a later press stays for the next connection
+        mqtt_module.clear_command(client, MQTT_CONFIG["topic_wake"], callback, monitor.tick)
+        mqtt_module.clear_command(client, MQTT_CONFIG["topic_reset"], callback, monitor.tick)
     except Exception as e:
         log(f"MQTT error: {e}")
     if client is not None:
