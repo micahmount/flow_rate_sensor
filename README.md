@@ -48,17 +48,17 @@ The ESP32 automatically publishes a JSON state payload to `home/flow_sensor/stat
 | Entity | Payload Key | Description |
 |--------|-------------|-------------|
 | Flow Rate | `flow_rate` | Current flow rate in L/min |
-| Dispensed | `total_volume` | Total beer dispensed from the keg (L) |
+| Dispensed | `total_volume` | Lifetime total dispensed (L), not cleared by Reset Keg |
 | Remaining | `keg_remaining` | Liters remaining in the keg |
 | Keg Level | `keg_percent` | Keg fullness as a percentage (0-100) |
 | Last Updated | `last_updated` | Timestamp of the last publish |
-| Firmware Version | `version` | Firmware version string, e.g. `1.3.3` |
+| Firmware Version | `version` | Firmware version string, e.g. `1.3.4` |
 
 Home Assistant auto-discovers all of these as sensor entities — no manual configuration required. A **Reset Keg** button and a **Stay Awake** switch are auto-discovered too (see below).
 
 ### Checking the Firmware Version
 
-The version is logged at boot (`Flow Sensor v1.3.3`) and published in the MQTT payload (visible as the **Firmware Version** sensor in HA). From a WebREPL REPL you can also run:
+The version is logged at boot (`Flow Sensor v1.3.4`) and published in the MQTT payload (visible as the **Firmware Version** sensor in HA). From a WebREPL REPL you can also run:
 
 ```python
 import main
@@ -77,15 +77,15 @@ This project follows [Semantic Versioning 2.0.0](https://semver.org/). The publi
 
 Every commit bumps `VERSION` — there is no carve-out for docs or tests — so `VERSION` always reflects the exact current state of the repo.
 
-The `VERSION` string in `main.py` is always the semantic version, and it must stay in sync with the git release tag `v<VERSION>` (e.g. `VERSION = "1.3.3"` ↔ tag `v1.3.3`).
+The `VERSION` string in `main.py` is always the semantic version, and it must stay in sync with the git release tag `v<VERSION>` (e.g. `VERSION = "1.3.4"` ↔ tag `v1.3.4`).
 
 ### Releasing
 
 Every released firmware version gets a git tag matching its `VERSION`. When you ship a firmware commit (the deploy step), tag it and push the tag:
 
 ```bash
-git tag -a v1.3.3 -m "Release v1.3.3"
-git push origin v1.3.3
+git tag -a v1.3.4 -m "Release v1.3.4"
+git push origin v1.3.4
 ```
 
 Then the `VERSION` in `main.py` and the git tag are always in step.
@@ -109,11 +109,11 @@ Then the `VERSION` in `main.py` and the git tag are always in step.
 
 ## How It Works
 
-The flow sensor contains a small plastic rotor with a magnet. As beer flows through it, the rotor spins and the built-in hall effect sensor emits a pulse for every rotation. The ESP32 counts these pulses using a hardware interrupt and converts them to flow rate and volume using the sensor's calibration constant (`PULSES_PER_LITER`):
+The flow sensor contains a small plastic rotor with a magnet. As beer flows through it, the rotor spins and the built-in hall effect sensor emits a pulse for every rotation. The ESP32 counts these pulses and converts them to flow rate and volume using the sensor's calibration constant (`PULSES_PER_LITER`):
 
 > **Flow rate (L/min) = pulse frequency (Hz) × 60 ÷ PULSES_PER_LITER**
 
-The device deepsleeps to conserve battery, waking every 4.5 minutes — and immediately whenever a pour is detected — to publish the current flow rate, total volume dispensed from the keg, liters remaining, and keg percentage to Home Assistant over MQTT. It stays awake until the pour has finished. While awake it publishes every 30 seconds, and again as soon as a pour ends.
+The device deepsleeps to conserve battery, waking every 4.5 minutes — and immediately whenever a pour is detected — to publish the current flow rate, lifetime volume dispensed, liters remaining, and keg percentage to Home Assistant over MQTT. It stays awake until the pour has finished. While awake it publishes every 30 seconds, and again as soon as a pour ends.
 
 On MicroPython 1.26 or newer, pulses are counted by the ESP32's hardware counter, which keeps counting while the CPU is busy. Older versions use a pin interrupt and can miss pulses during network activity. The boot log says which one is in use.
 
@@ -145,9 +145,7 @@ Mosquitto must run somewhere on your network. If you use Home Assistant OS or Su
 
 MQTT is the messaging protocol the ESP32 uses to send data to Home Assistant.
 
-1. Copy the `mosquitto` folder from this repository to your Docker host (e.g., `~/mosquitto`)
-
-2. Create directories and generate the password file:
+1. On your Docker host, create the directories and generate the password file:
 
 ```bash
 # Create directories
@@ -158,6 +156,36 @@ docker run --rm -it -v ~/mosquitto/config:/mosquitto/config eclipse-mosquitto:la
 ```
 
 Enter your desired password when prompted.
+
+2. Create `~/mosquitto/config/mosquitto.conf`:
+
+```
+listener 1883
+allow_anonymous false
+password_file /mosquitto/config/mosquitto.passwd
+persistence true
+persistence_location /mosquitto/data/
+log_dest file /mosquitto/log/mosquitto.log
+log_dest stdout
+```
+
+   and `~/mosquitto/docker-compose.yml`:
+
+```yaml
+services:
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: mosquitto
+    restart: unless-stopped
+    user: "1883:1883"
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./config:/mosquitto/config
+      - ./data:/mosquitto/data
+      - ./log:/mosquitto/log
+    command: mosquitto -c /mosquitto/config/mosquitto.conf
+```
 
 3. Fix ownership (required for Mosquitto to write to log/data directories):
 
@@ -326,25 +354,26 @@ mpremote connect /dev/ttyUSB0 reset
 Or press the Reset button on the ESP32. Watch the output — you should see:
 
 ```bash
-[2026-07-13 10:01:05] Connecting to WiFi...
+[2026-07-13 10:01:04] Counting pulses in hardware
+[2026-07-13 10:01:04] Flow Sensor v1.3.4
+[2026-07-13 10:01:04]   stay_awake=False, dispensed=0.0L, pulses=0
+[2026-07-13 10:01:04] Connecting to WiFi...
 [2026-07-13 10:01:08] WiFi connected: 192.168.1.XXX
 [2026-07-13 10:01:09] NTP synced
 [2026-07-13 10:01:09] WebREPL at ws://192.168.1.XXX:8266
-[2026-07-13 10:01:09] Boot — deepsleep, will sleep after publish
-[2026-07-13 10:01:09]   dispensed=0.0L, pulses=0
-[2026-07-13 10:01:38] Published — flow: 0.0 L/min | remaining: 18.93L (100.0%)
-[2026-07-13 10:02:08] Entering deepsleep for 4m 30s...
+[2026-07-13 10:01:10] Published — flow: 0 L/min | remaining: 18.93L (100.0%)
+[2026-07-13 10:01:35] Entering deepsleep for 4m 30s...
 ```
 
 In Home Assistant, go to **Settings → Devices & Services → MQTT** and you should see a new device called **Flow Rate Sensor** with these entities:
 
 - `sensor.flow_rate` — current flow rate in L/min
-- `sensor.total_volume` — total volume dispensed from the keg (L)
+- `sensor.total_volume` — lifetime volume dispensed (L), not cleared by Reset Keg
 - `sensor.keg_remaining` — liters left in the keg
 - `sensor.keg_level` — keg fullness as a percentage
 - `sensor.last_updated` — timestamp of the last publish
-- `sensor.version` — firmware version (e.g. `1.3.3`)
-- `button.flow_sensor_reset_keg` — resets the keg dispensed counter to zero
+- `sensor.version` — firmware version (e.g. `1.3.4`)
+- `button.flow_sensor_reset_keg` — sets the keg back to 100% full
 - `switch.flow_sensor_stay_awake` — keeps the device awake for WebREPL access
 
 ---
@@ -361,7 +390,7 @@ To load a YAML dashboard: **Settings → Dashboards → Add Dashboard → YAML**
 To build cards in the UI, add a card and pick from these entities:
 
 - `sensor.flow_rate`, `sensor.total_volume`, `sensor.keg_remaining`, `sensor.keg_level`, `sensor.last_updated`
-- `button.flow_sensor_reset_keg` — press to zero the dispensed counter for a new keg
+- `button.flow_sensor_reset_keg` — press to set the keg back to 100% (`sensor.total_volume` is a lifetime total and keeps counting)
 - `switch.flow_sensor_stay_awake` — disables deepsleep for remote WebREPL access
 
 No `configuration.yaml` MQTT entries are needed — the button and switch are created automatically by auto-discovery.
@@ -370,8 +399,8 @@ No `configuration.yaml` MQTT entries are needed — the button and switch are cr
 
 When you put on a fresh keg, press the **Reset Keg** button in Home Assistant
 (`button.flow_sensor_reset_keg`), or publish any non-empty message, with retain on, to `home/flow_sensor/reset` from any
-MQTT client or automation. This tells the ESP32 to set the dispensed volume back to zero and
-treat the keg as 100% full again.
+MQTT client or automation. This tells the ESP32 to set the volume poured from the current keg back to zero and
+treat the keg as 100% full again. The **Dispensed** sensor is a lifetime total and is not cleared.
 
 ---
 
@@ -448,10 +477,11 @@ Home Assistant). Then connect (WebREPL password is in 1Password):
 python webrepl_cli.py <esp32-ip>    # interactive REPL
 # Exit: Ctrl+] or Ctrl+X
 
-# Copy files to the device over the network:
-#   get  <remote> <local>   → download from device
-#   put  <local> <remote>   → upload to device
-python webrepl_cli.py <esp32-ip> put main.py /main.py
+# Upload a file to the device
+python webrepl_cli.py main.py <esp32-ip>:/main.py
+
+# Download a file from the device
+python webrepl_cli.py <esp32-ip>:/flow_state.json flow_state_backup.json
 ```
 
 Toggle the Stay Awake switch off when done to resume normal deepsleep operation.
@@ -464,12 +494,16 @@ The device wakes every 4.5 minutes to publish data. During this window, you can 
 
 ## Battery Optimization
 
-The ESP32 uses **deepsleep** mode to achieve long battery life:
+The ESP32 uses **deepsleep** mode to reduce battery use:
 
 - **Active:** ~150-250mA (WiFi + MQTT publishing, ~30 seconds per cycle)
 - **Sleep:** ~10µA (deepsleep with RAM off, only RTC running)
 
-On a 10,000 mAh battery bank, expect **~4-6 months** of operation under normal use.
+The device is awake for about 30 seconds of every 5 minutes, which averages roughly 15-25mA. A 10,000 mAh
+battery bank should last about **2-4 weeks** (an estimate, not measured).
+
+Pulses that arrive while the device is still booting from deepsleep are not counted. If the device runs from a
+wall plug, leave the **Stay Awake** switch on so that every pour is counted from the start.
 
 > **Note:** The sensors keep their last values in Home Assistant while the device is in deepsleep. They become unavailable after 15 minutes without an update (`EXPIRE_AFTER_SECONDS` in `mqtt.py`), which means the device has stopped reporting.
 
@@ -479,7 +513,7 @@ Key settings in `main.py`:
 
 | Constant | Default | Description |
 | ---------- | --------- | ------------- |
-| `VERSION` | `1.3.3` | Firmware version — bump every commit, matches git tag |
+| `VERSION` | `1.3.4` | Firmware version — bump every commit, matches git tag |
 | `PUBLISH_INTERVAL` | 30s | Time between MQTT publishes while awake |
 | `SLEEP_INTERVAL` | 270000ms | Deepsleep duration (4.5 minutes) |
 | `COMMAND_LISTEN_SECONDS` | 5 | Seconds to listen for HA commands after each publish |

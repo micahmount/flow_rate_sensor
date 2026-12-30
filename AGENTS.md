@@ -32,14 +32,12 @@ mpremote connect /dev/ttyUSB0 fs cp calculations.py :calculations.py
 mpremote connect /dev/ttyUSB0 fs cp state.py :state.py
 mpremote connect /dev/ttyUSB0 fs cp mqtt.py :mqtt.py
 mpremote connect /dev/ttyUSB0 fs cp secrets.py :secrets.py
-mpremote connect /dev/ttyUSB0 fs cp tests/test_device.py :test_device.py
 
 # Run tests on device
-mpremote connect /dev/ttyUSB0 run test_device.py
-
-# Clean up
-mpremote connect /dev/ttyUSB0 fs rm :test_device.py
+mpremote connect /dev/ttyUSB0 run tests/test_device.py
 ```
+
+The tests use their own state file, so the saved keg level and Stay Awake setting are not changed.
 
 Tests cover: pulse monitor, flow rate calculations, keg math, MQTT payload, state persistence,
 state transitions (on_reset, on_pulse, on_publish), and predicates (should_publish, should_sleep).
@@ -108,10 +106,11 @@ Remote WebREPL connection (WebREPL password is stored in 1Password, item
 python webrepl_cli.py <esp32-ip>    # interactive REPL
 # Exit: Ctrl+] or Ctrl+X
 
-# Copy files to the device over the network:
-#   get  <remote> <local>   → download from device
-#   put  <local> <remote>   → upload to device
-python webrepl_cli.py <esp32-ip> put main.py /main.py
+# Upload a file to the device
+python webrepl_cli.py main.py <esp32-ip>:/main.py
+
+# Download a file from the device
+python webrepl_cli.py <esp32-ip>:/flow_state.json flow_state_backup.json
 ```
 
 Serial connection (only when the device is physically attached via USB):

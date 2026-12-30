@@ -2,6 +2,10 @@
 secrets.py
 secrets.yaml
 
+# Compiled Python
+__pycache__/
+*.py[co]
+
 # Mosquitto Docker data - do not commit
 mosquitto/data/
 mosquitto/log/
