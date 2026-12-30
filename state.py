@@ -1,3 +1,4 @@
+import os
 import ujson
 
 
@@ -34,14 +35,18 @@ def load():
 
 
 def save(state):
-    """Persist state to flash. Silently ignores write errors."""
+    """
+    Persist state to flash. Silently ignores write errors.
+    Writes a temporary file first, so a reset mid-write cannot corrupt the saved keg level.
+    """
     try:
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
+        with open(STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
             ujson.dump({
                 "keg_dispensed":      state["keg_dispensed"],
                 "total_pulses":       state["total_pulses"],
                 "stay_awake_enabled": state["stay_awake_enabled"],
             }, f)
+        os.rename(STATE_FILE + ".tmp", STATE_FILE)
     except Exception:
         pass
 
