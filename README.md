@@ -52,13 +52,13 @@ The ESP32 automatically publishes a JSON state payload to `home/flow_sensor/stat
 | Remaining | `keg_remaining` | Liters remaining in the keg |
 | Keg Level | `keg_percent` | Keg fullness as a percentage (0-100) |
 | Last Updated | `last_updated` | Timestamp of the last publish |
-| Firmware Version | `version` | Firmware version string, e.g. `1.3.4` |
+| Firmware Version | `version` | Firmware version string, e.g. `1.3.5` |
 
 Home Assistant auto-discovers all of these as sensor entities — no manual configuration required. A **Reset Keg** button and a **Stay Awake** switch are auto-discovered too (see below).
 
 ### Checking the Firmware Version
 
-The version is logged at boot (`Flow Sensor v1.3.4`) and published in the MQTT payload (visible as the **Firmware Version** sensor in HA). From a WebREPL REPL you can also run:
+The version is logged at boot (`Flow Sensor v1.3.5`) and published in the MQTT payload (visible as the **Firmware Version** sensor in HA). From a WebREPL REPL you can also run:
 
 ```python
 import main
@@ -77,15 +77,15 @@ This project follows [Semantic Versioning 2.0.0](https://semver.org/). The publi
 
 Every commit bumps `VERSION` — there is no carve-out for docs or tests — so `VERSION` always reflects the exact current state of the repo.
 
-The `VERSION` string in `main.py` is always the semantic version, and it must stay in sync with the git release tag `v<VERSION>` (e.g. `VERSION = "1.3.4"` ↔ tag `v1.3.4`).
+The `VERSION` string in `main.py` is always the semantic version, and it must stay in sync with the git release tag `v<VERSION>` (e.g. `VERSION = "1.3.5"` ↔ tag `v1.3.5`).
 
 ### Releasing
 
 Every released firmware version gets a git tag matching its `VERSION`. When you ship a firmware commit (the deploy step), tag it and push the tag:
 
 ```bash
-git tag -a v1.3.4 -m "Release v1.3.4"
-git push origin v1.3.4
+git tag -a v1.3.5 -m "Release v1.3.5"
+git push origin v1.3.5
 ```
 
 Then the `VERSION` in `main.py` and the git tag are always in step.
@@ -355,7 +355,7 @@ Or press the Reset button on the ESP32. Watch the output — you should see:
 
 ```bash
 [2026-07-13 10:01:04] Counting pulses in hardware
-[2026-07-13 10:01:04] Flow Sensor v1.3.4
+[2026-07-13 10:01:04] Flow Sensor v1.3.5
 [2026-07-13 10:01:04]   stay_awake=False, dispensed=0.0L, pulses=0
 [2026-07-13 10:01:04] Connecting to WiFi...
 [2026-07-13 10:01:08] WiFi connected: 192.168.1.XXX
@@ -372,9 +372,12 @@ In Home Assistant, go to **Settings → Devices & Services → MQTT** and you sh
 - `sensor.keg_remaining` — liters left in the keg
 - `sensor.keg_level` — keg fullness as a percentage
 - `sensor.last_updated` — timestamp of the last publish
-- `sensor.version` — firmware version (e.g. `1.3.4`)
+- `sensor.version` — firmware version (e.g. `1.3.5`)
 - `button.flow_sensor_reset_keg` — sets the keg back to 100% full
 - `switch.flow_sensor_stay_awake` — keeps the device awake for WebREPL access
+
+These names apply when Home Assistant first adds the entities. If yours were added by an older firmware version they
+keep their current names, so rename them in Home Assistant or edit the dashboard YAML to match.
 
 ---
 
@@ -447,7 +450,7 @@ s["keg_dispensed"] = 0.0
 state_module.save(s)
 ```
 
-The device subscribes to `home/flow_sensor/reset` and acts on commands during the 5-second command window after each publish (`COMMAND_LISTEN_SECONDS`). Because the reset button publishes with retain, a press while the device is asleep is applied on its next wake.
+The device subscribes to `home/flow_sensor/reset` and acts on commands during the 5-second command window after each publish (`COMMAND_LISTEN_SECONDS`). Because the reset button publishes with retain, a press while the device is asleep is applied on its next wake. A press that arrives while the device is finishing a cycle is applied before the command is cleared.
 
 ### Viewing State
 
@@ -513,7 +516,7 @@ Key settings in `main.py`:
 
 | Constant | Default | Description |
 | ---------- | --------- | ------------- |
-| `VERSION` | `1.3.4` | Firmware version — bump every commit, matches git tag |
+| `VERSION` | `1.3.5` | Firmware version — bump every commit, matches git tag |
 | `PUBLISH_INTERVAL` | 30s | Time between MQTT publishes while awake |
 | `SLEEP_INTERVAL` | 270000ms | Deepsleep duration (4.5 minutes) |
 | `COMMAND_LISTEN_SECONDS` | 5 | Seconds to listen for HA commands after each publish |

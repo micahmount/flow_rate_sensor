@@ -4,6 +4,7 @@ from umqtt.simple import MQTTClient
 
 
 SOCKET_TIMEOUT_SECONDS = 10
+CLEAR_TIMEOUT_MS       = 5000
 EXPIRE_AFTER_SECONDS   = 900  # HA marks sensors unavailable after this long without an update
 
 
@@ -86,6 +87,32 @@ def listen(client, seconds, tick):
         tick()
 
 
+def clear_command(client, topic, callback, tick):
+    """
+    Remove the retained command on topic so it is not repeated on the next connection.
+    The broker echoes the empty message back to us, after any command it received first.
+    Reading until that echo arrives means no command is cleared without being handled.
+    """
+    echoed = []
+
+    def handle(msg_topic, msg):
+        if msg_topic == topic and not msg:
+            echoed.append(True)
+        else:
+            callback(msg_topic, msg)
+
+    client.set_callback(handle)
+    client.publish(topic, b"", retain=True)
+    start = time.ticks_ms()
+    while not echoed:
+        if time.ticks_diff(time.ticks_ms(), start) > CLEAR_TIMEOUT_MS:
+            raise OSError("command was not cleared")
+        client.check_msg()
+        tick()
+        time.sleep_ms(20)
+    client.set_callback(callback)
+
+
 # ─── Discovery ────────────────────────────────────────────────────────────────
 
 def publish_discovery(client, config):
@@ -106,6 +133,7 @@ def publish_discovery(client, config):
             {
                 "name":                 "Flow Rate",
                 "unique_id":            "flow_rate",
+                "default_entity_id":    "sensor.flow_rate",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.flow_rate }}",
@@ -123,6 +151,7 @@ def publish_discovery(client, config):
             {
                 "name":                 "Dispensed",
                 "unique_id":            "total_volume",
+                "default_entity_id":    "sensor.total_volume",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.total_volume }}",
@@ -140,6 +169,7 @@ def publish_discovery(client, config):
             {
                 "name":                 "Keg Level",
                 "unique_id":            "keg_level",
+                "default_entity_id":    "sensor.keg_level",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.keg_percent }}",
@@ -156,11 +186,12 @@ def publish_discovery(client, config):
             {
                 "name":                 "Remaining",
                 "unique_id":            "keg_remaining",
+                "default_entity_id":    "sensor.keg_remaining",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.keg_remaining }}",
                 "unit_of_measurement":  "L",
-                "device_class":         "water",
+                "device_class":         "volume_storage",
                 "state_class":          "measurement",
                 "icon":                 "mdi:beer-outline",
                 "force_update":         True,
@@ -173,6 +204,7 @@ def publish_discovery(client, config):
             {
                 "name":                 "Last Updated",
                 "unique_id":            "last_updated",
+                "default_entity_id":    "sensor.last_updated",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.last_updated }}",
@@ -187,6 +219,7 @@ def publish_discovery(client, config):
             {
                 "name":                 "Firmware Version",
                 "unique_id":            "version",
+                "default_entity_id":    "sensor.version",
                 "state_topic":          config["topic_state"].decode(),
                 "availability_topic":   config["topic_availability"].decode(),
                 "value_template":       "{{ value_json.version }}",
@@ -201,6 +234,7 @@ def publish_discovery(client, config):
             {
                 "name":             "Reset Keg",
                 "unique_id":        "flow_sensor_reset",
+                "default_entity_id": "button.flow_sensor_reset_keg",
                 "command_topic":    config["topic_reset"].decode(),
                 "payload_press":    "RESET",
                 "retain":           True,
@@ -212,6 +246,7 @@ def publish_discovery(client, config):
             {
                 "name":             "Stay Awake",
                 "unique_id":        "flow_sensor_wake",
+                "default_entity_id": "switch.flow_sensor_stay_awake",
                 "command_topic":    config["topic_wake"].decode(),
                 "state_topic":      config["topic_wake_state"].decode(),
                 "payload_on":       "ON",
