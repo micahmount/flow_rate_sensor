@@ -1,8 +1,12 @@
+import os
 import time
 import ujson
 import calculations
 import state as state_module
 import main
+
+# Keep the real /flow_state.json (keg level and Stay Awake) out of the tests
+state_module.STATE_FILE = "/test_flow_state.json"
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -166,6 +170,7 @@ assert_eq("persist keg_dispensed",         loaded2["keg_dispensed"],      5.5)
 assert_eq("persist total_pulses",          loaded2["total_pulses"],       2475)
 assert_eq("persist stay_awake_enabled",    loaded2["stay_awake_enabled"], True)
 assert_eq("last_publish always 0 on load", loaded2["last_publish"],       0)
+os.remove(state_module.STATE_FILE)
 
 
 print("\n=== State: on_reset ===")
