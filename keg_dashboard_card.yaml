@@ -54,6 +54,7 @@ cards:
       service_data:
         topic: home/flow_sensor/reset
         payload: reset
+        retain: true
     hold_action:
       action: none
     card_mod:

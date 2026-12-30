@@ -42,6 +42,27 @@ assert_eq("7500000ms = 2h 5m", main.human_duration(7500000), "2h 5m")
 assert_eq("90000ms = 1m 30s",  main.human_duration(90000),  "1m 30s")
 
 
+# ─── Pulse Monitor ───────────────────────────────────────────────────────────
+
+print("\n=== Pulse Monitor ===")
+
+class FakeWatchdog:
+    def feed(self):
+        pass
+
+total = [0]
+monitor = main.Monitor(lambda: total[0], FakeWatchdog())
+assert_eq("no pulses at start", monitor.has_pulses(), False)
+total[0] = 100
+time.sleep_ms(20)
+monitor.tick()
+assert_eq("tick picks up pulses", monitor.has_pulses(), True)
+assert_eq("flowing after a pulse", monitor.is_flowing(), True)
+total[0] = 150
+assert_eq("take returns every pulse", monitor.take()[0], 150)
+assert_eq("take does not repeat pulses", monitor.take()[0], 0)
+
+
 # ─── calculations.py ──────────────────────────────────────────────────────────
 
 print("\n=== Flow Rate ===")
@@ -89,14 +110,14 @@ assert_eq("empty keg = 0%",
 
 print("\n=== MQTT Payload ===")
 
-payload = calculations.build_mqtt_payload(1.5, 3.0, 15.93, 84.2, "2026-07-13 10:00:00", version="1.3.2")
+payload = calculations.build_mqtt_payload(1.5, 3.0, 15.93, 84.2, "2026-07-13 10:00:00", version="1.3.3")
 data = ujson.loads(payload)
 assert_eq("payload flow_rate",    data["flow_rate"],    1.5)
 assert_eq("payload total_volume", data["total_volume"], 3.0)
 assert_eq("payload keg_remaining",data["keg_remaining"],15.93)
 assert_eq("payload keg_percent",  data["keg_percent"],  84.2)
 assert_eq("payload last_updated", data["last_updated"], "2026-07-13 10:00:00")
-assert_eq("payload version",      data["version"],      "1.3.2")
+assert_eq("payload version",      data["version"],      "1.3.3")
 
 
 print("\n=== Timestamp Format ===")

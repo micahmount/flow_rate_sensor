@@ -3,6 +3,28 @@ import ujson
 from umqtt.simple import MQTTClient
 
 
+SOCKET_TIMEOUT_SECONDS = 10
+EXPIRE_AFTER_SECONDS   = 900  # HA marks sensors unavailable after this long without an update
+
+
+class TimeoutSocket:
+    """
+    Wraps a socket so that it never blocks forever. umqtt calls setblocking(True) after
+    every read, which would otherwise remove the timeout.
+    """
+
+    def __init__(self, sock):
+        self._sock = sock
+        self.read  = sock.read
+        self.write = sock.write
+        self.close = sock.close
+        self.setblocking(True)
+
+    def setblocking(self, blocking):
+        """Use the timeout in place of unlimited blocking."""
+        self._sock.settimeout(SOCKET_TIMEOUT_SECONDS if blocking else 0)
+
+
 # ─── Connect / Disconnect ─────────────────────────────────────────────────────
 
 def connect(config, callback):
@@ -21,10 +43,19 @@ def connect(config, callback):
     )
     client.set_callback(callback)
     client.set_last_will(config["topic_availability"], b"offline", retain=True)
-    client.connect()
-    client.subscribe(config["topic_reset"])
-    client.subscribe(config["topic_wake"])
-    client.publish(config["topic_availability"], b"online", retain=True)
+    try:
+        try:
+            client.connect(timeout=SOCKET_TIMEOUT_SECONDS)
+        except TypeError:
+            client.connect()  # older umqtt has no timeout; the watchdog covers a hang here
+        client.sock = TimeoutSocket(client.sock)
+        client.subscribe(config["topic_reset"])
+        client.subscribe(config["topic_wake"])
+        client.publish(config["topic_availability"], b"online", retain=True)
+    except Exception:
+        if client.sock:
+            client.sock.close()
+        raise
     return client
 
 
@@ -43,17 +74,16 @@ def publish_state(client, payload, config):
     client.publish(config["topic_state"], payload.encode(), retain=True)
 
 
-def listen(client, seconds):
+def listen(client, seconds, tick):
     """
     Poll for incoming MQTT messages for `seconds` seconds.
-    Callback must already be set via connect().
+    Callback must already be set via connect(). Calls tick() every second.
+    Raises OSError if the connection is lost.
     """
     for _ in range(seconds):
-        try:
-            client.check_msg()
-        except Exception:
-            pass
+        client.check_msg()
         time.sleep(1)
+        tick()
 
 
 # ─── Discovery ────────────────────────────────────────────────────────────────
@@ -84,6 +114,7 @@ def publish_discovery(client, config):
                 "state_class":          "measurement",
                 "icon":                 "mdi:water-pump",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),
@@ -100,6 +131,7 @@ def publish_discovery(client, config):
                 "state_class":          "total_increasing",
                 "icon":                 "mdi:water",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),
@@ -115,6 +147,7 @@ def publish_discovery(client, config):
                 "state_class":          "measurement",
                 "icon":                 "mdi:beer",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),
@@ -131,6 +164,7 @@ def publish_discovery(client, config):
                 "state_class":          "measurement",
                 "icon":                 "mdi:beer-outline",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),
@@ -144,6 +178,7 @@ def publish_discovery(client, config):
                 "value_template":       "{{ value_json.last_updated }}",
                 "icon":                 "mdi:clock-time-four",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),
@@ -157,6 +192,7 @@ def publish_discovery(client, config):
                 "value_template":       "{{ value_json.version }}",
                 "icon":                 "mdi:creation",
                 "force_update":         True,
+                "expire_after":         EXPIRE_AFTER_SECONDS,
                 "device":               device,
             },
         ),

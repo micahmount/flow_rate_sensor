@@ -41,7 +41,7 @@ mpremote connect /dev/ttyUSB0 run test_device.py
 mpremote connect /dev/ttyUSB0 fs rm :test_device.py
 ```
 
-Tests cover: flow rate calculations, keg math, MQTT payload, state persistence,
+Tests cover: pulse monitor, flow rate calculations, keg math, MQTT payload, state persistence,
 state transitions (on_reset, on_pulse, on_publish), and predicates (should_publish, should_sleep).
 
 ---
